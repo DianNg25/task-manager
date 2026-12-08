@@ -1,6 +1,10 @@
 import { useState, useMemo } from 'react';
+import { format } from 'date-fns';
 import { useLocalStorage } from './hooks/useLocalStorage';
-import type { Task, TaskStatus } from './types';
+import type { Task, TaskPriority, TaskStatus } from './types';
+import { getDeadlineStatus, priorityLabels } from './tasks/details';
+import type { DeadlineStatus } from './tasks/details';
+import TaskBackup from './components/task/TaskBackup';
 import TaskForm from './components/task/TaskForm';
 import TaskList from './components/task/TaskList';
 import Swal from 'sweetalert2'; // <-- Import thư viện xịn xò vào đây
@@ -19,9 +23,17 @@ function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<TaskStatus | 'ALL'>('ALL');
 
-  // Nâng cấp: Hiển thị Toast thông báo khi thêm thành công
-  const handleAddTask = (newTask: Task) => {
-    setTasks([newTask, ...tasks]);
+  const [filterDeadline, setFilterDeadline] = useState<DeadlineStatus | 'ALL'>('ALL');
+  const [filterPriority, setFilterPriority] = useState<TaskPriority | 'ALL'>('ALL');
+
+  const handleAddTask = (fields: Pick<Task, 'title' | 'deadline' | 'priority'>) => {
+    const newTask: Task = {
+      ...fields,
+      id: crypto.randomUUID(),
+      status: 'TODO',
+      createdAt: Date.now(),
+    };
+    setTasks(currentTasks => [newTask, ...currentTasks]);
     
     // Cấu hình Toast nhỏ gọn ở góc màn hình
     Swal.fire({
@@ -36,7 +48,18 @@ function App() {
   };
   
   const handleUpdateStatus = (id: string, newStatus: TaskStatus) => {
-    setTasks(tasks.map(task => task.id === id ? { ...task, status: newStatus } : task));
+    setTasks(currentTasks => currentTasks.map(task => task.id === id ? { ...task, status: newStatus } : task));
+  };
+
+  const handleEditTask = (id: string, fields: Pick<Task, 'title' | 'deadline' | 'priority'>) => {
+    setTasks(currentTasks => currentTasks.map(task => task.id === id ? { ...task, ...fields } : task));
+  };
+
+  const handleImportTasks = (importedTasks: Task[]) => {
+    setTasks(currentTasks => {
+      const existingIds = new Set(currentTasks.map(task => task.id));
+      return [...currentTasks, ...importedTasks.filter(task => !existingIds.has(task.id))];
+    });
   };
 
   // Nâng cấp: Thay thế window.confirm bằng Popup xịn xò
@@ -52,7 +75,7 @@ function App() {
       cancelButtonText: 'Hủy'
     }).then((result) => {
       if (result.isConfirmed) {
-        setTasks(tasks.filter(task => task.id !== id));
+        setTasks(currentTasks => currentTasks.filter(task => task.id !== id));
         
         // Hiện thông báo đã xóa nhanh
         Swal.fire({
@@ -66,29 +89,27 @@ function App() {
     });
   };
 
+  const today = format(new Date(), 'yyyy-MM-dd');
   const stats = useMemo(() => {
     const total = tasks.length;
     const completed = tasks.filter(t => t.status === 'DONE').length;
     
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
-    const overdue = tasks.filter(t => {
-      if (!t.deadline || t.status === 'DONE') return false;
-      return new Date(t.deadline) < today;
-    }).length;
+    const overdue = tasks.filter(task => getDeadlineStatus(task, today) === 'OVERDUE').length;
 
     return { total, completed, overdue };
-  }, [tasks]);
+  }, [tasks, today]);
 
   const filteredTasks = useMemo(() => {
     return tasks.filter(task => {
       const matchSearch = task.title.toLowerCase().includes(searchQuery.toLowerCase());
       const matchStatus = filterStatus === 'ALL' || task.status === filterStatus;
       
-      return matchSearch && matchStatus;
+      const matchDeadline = filterDeadline === 'ALL' || getDeadlineStatus(task, today) === filterDeadline;
+      const matchPriority = filterPriority === 'ALL' || (task.priority ?? 'NORMAL') === filterPriority;
+
+      return matchSearch && matchStatus && matchDeadline && matchPriority;
     });
-  }, [tasks, searchQuery, filterStatus]);
+  }, [tasks, searchQuery, filterStatus, filterDeadline, filterPriority, today]);
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800 font-sans p-4 md:p-8">
@@ -107,7 +128,7 @@ function App() {
         <main className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           
           <div className="lg:col-span-1 lg:sticky lg:top-8 h-fit">
-            <TaskForm onAddTask={handleAddTask} />
+            <TaskForm onSave={handleAddTask} />
           </div>
 
           <div className="lg:col-span-2 flex flex-col gap-6">
@@ -140,13 +161,17 @@ function App() {
 
             <div className="bg-white p-6 md:p-7 rounded-2xl shadow-sm border border-gray-100 min-h-[400px]">
               
-              <div className="flex flex-col sm:flex-row gap-4 mb-6 pb-6 border-b border-gray-100">
+              <div className="flex flex-wrap gap-3 mb-4">
+                <TaskBackup tasks={tasks} onImport={handleImportTasks} />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 pb-6 border-b border-gray-100">
                 <div className="relative flex-1">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <Search className="w-5 h-5 text-gray-400" />
                   </div>
                   <input
                     type="text"
+                    aria-label="Tìm kiếm công việc"
                     placeholder="Tìm kiếm công việc..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -159,6 +184,7 @@ function App() {
                     <Filter className="w-4 h-4 text-gray-400" />
                   </div>
                   <select
+                    aria-label="Lọc theo trạng thái"
                     value={filterStatus}
                     onChange={(e) => setFilterStatus(e.target.value as TaskStatus | 'ALL')}
                     className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-400 focus:bg-white outline-none transition-colors text-sm appearance-none cursor-pointer font-medium text-gray-700"
@@ -169,10 +195,34 @@ function App() {
                     <option value="DONE">Hoàn thành</option>
                   </select>
                 </div>
+                <select
+                  aria-label="Lọc theo hạn chót"
+                  value={filterDeadline}
+                  onChange={event => setFilterDeadline(event.target.value as DeadlineStatus | 'ALL')}
+                  className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"
+                >
+                  <option value="ALL">Tất cả hạn chót</option>
+                  <option value="TODAY">Hôm nay</option>
+                  <option value="OVERDUE">Quá hạn</option>
+                  <option value="UPCOMING">Sắp tới</option>
+                  <option value="NONE">Không có hạn chót</option>
+                </select>
+                <select
+                  aria-label="Lọc theo độ ưu tiên"
+                  value={filterPriority}
+                  onChange={event => setFilterPriority(event.target.value as TaskPriority | 'ALL')}
+                  className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"
+                >
+                  <option value="ALL">Tất cả độ ưu tiên</option>
+                  {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
               </div>
 
               <TaskList 
-                tasks={filteredTasks} 
+                tasks={filteredTasks}
+                hasTasks={tasks.length > 0}
+                today={today}
+                onEdit={handleEditTask}
                 onUpdateStatus={handleUpdateStatus} 
                 onDelete={handleDeleteTask} 
               />

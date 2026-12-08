@@ -1,0 +1,52 @@
+name: Project checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+          cache: false
+      - run: npm ci
+      - run: npm run build:windows
+      - name: Smoke test the executable
+        shell: pwsh
+        run: |
+          $app = Start-Process -PassThru .\release\TaskManager-windows-x64.exe -ArgumentList '-no-browser'
+          try {
+            $response = Invoke-WebRequest 'http://127.0.0.1:43317/' -MaximumRetryCount 5 -RetryIntervalSec 1
+            if ($response.Content -notmatch 'Quản Lý Công Việc Cá Nhân') { throw 'Unexpected application page' }
+          } finally {
+            Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaskManager-windows-x64
+          path: release/TaskManager-windows-x64.exe

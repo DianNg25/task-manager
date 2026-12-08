@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local builds and browser test results
+/release/
+/playwright-report/
+/test-results/

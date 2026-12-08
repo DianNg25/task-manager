@@ -3,15 +3,33 @@
 Một ứng dụng Single Page Application (SPA) giúp người dùng quản lý công việc cá nhân hiệu quả, được xây dựng với ReactJS, TypeScript và Tailwind CSS.
 
 ## ✨ Tính năng chính
-* **CRUD Công việc:** Thêm, cập nhật trạng thái (Cần làm, Đang làm, Hoàn thành), và xóa công việc.
+* **CRUD Công việc:** Thêm, sửa tên và hạn chót, cập nhật trạng thái (Cần làm, Đang làm, Hoàn thành), và xóa công việc.
 * **Quản lý Hạn chót (Deadline):** Tự động nhận diện và cảnh báo màu sắc cho các công việc quá hạn hoặc tới hạn trong ngày.
 * **Thống kê Real-time:** Hiển thị tổng số công việc, số lượng đã hoàn thành và số lượng quá hạn.
-* **Tìm kiếm & Lọc:** Tìm kiếm theo tên công việc và lọc theo từng trạng thái.
+* **Tìm kiếm & Lọc:** Tìm kiếm theo tên, lọc theo trạng thái, hạn chót và độ ưu tiên.
 * **Trải nghiệm người dùng (UX) mượt mà:** Sử dụng SweetAlert2 cho các thông báo, cảnh báo lỗi và xác nhận thông minh.
 * **Lưu trữ cục bộ:** Tự động đồng bộ dữ liệu với `localStorage`, không mất dữ liệu khi F5.
+* **Sao lưu JSON:** Xuất toàn bộ công việc. Khi nhập, ứng dụng thêm công việc mới và giữ bản hiện tại nếu trùng mã.
 * **Responsive UI:** Giao diện tương thích hoàn hảo trên cả thiết bị di động và máy tính bàn.
 
 ---
+
+## Tải bản Windows
+
+Tải `TaskManager-windows-x64.exe` trong mục **Assets** của [GitHub Releases](https://github.com/DianNg25/task-manager/releases) khi bản phát hành có sẵn. Mở tệp trên Windows 10 hoặc 11 x64 để chạy ứng dụng trong trình duyệt mặc định. Đóng cửa sổ Task Manager hoặc nhấn **Ctrl+C** trong cửa sổ đó để thoát.
+
+Dữ liệu của bản Windows được lưu theo địa chỉ `http://127.0.0.1:43317/` trong hồ sơ trình duyệt của bạn. Dùng **Xuất JSON** và **Nhập JSON** để chuyển công việc từ bản web hoặc sang trình duyệt khác.
+
+### Tự build tệp EXE
+
+Cài Node.js 24 và Go 1.24 trở lên, sau đó chạy từ thư mục dự án.
+
+```sh
+npm ci
+npm run build:windows
+```
+
+Tệp kết quả nằm tại `release/TaskManager-windows-x64.exe`.
 
 ## 🚀 Hướng dẫn cài đặt và chạy local
 
@@ -36,6 +54,17 @@ npm run dev
 **Bước 4:** Mở trình duyệt và truy cập vào địa chỉ mặc định: `http://localhost:5173`
 
 ---
+
+## Kiểm thử
+
+```sh
+npm run lint
+npm run build
+npx playwright install chromium
+npm test
+```
+
+GitHub Actions chạy các bài kiểm thử trình duyệt và kiểm tra khởi động tệp EXE trên Windows.
 
 ## 🧠 Giải thích các quyết định kỹ thuật
 
