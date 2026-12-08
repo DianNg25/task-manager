@@ -50,3 +50,46 @@ jobs:
         with:
           name: TaskManager-windows-x64
           path: release/TaskManager-windows-x64.exe
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+    needs: [browser, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: TaskManager-windows-x64
+          path: release
+      - name: Publish the verified Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${RELEASE_BRANCH#release/}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git diff --exit-code "refs/tags/${tag}" HEAD -- . ':(exclude).github/workflows/checks.yml'
+
+          asset=release/TaskManager-windows-x64.exe
+          checksum="$(sha256sum "$asset" | cut -d ' ' -f 1)"
+          cat > release-notes.md <<NOTES
+          Tải **TaskManager-windows-x64.exe** ở mục **Assets**. Chạy tệp trên Windows x64 để mở ứng dụng trong trình duyệt mặc định. Đóng cửa sổ Task Manager để thoát.
+
+          - Sửa công việc và lọc theo hạn chót hoặc độ ưu tiên.
+          - Xuất và nhập dữ liệu qua JSON. Công việc trùng mã được giữ nguyên.
+          - Bản EXE đã qua kiểm tra khởi động trên Windows.
+
+          SHA-256 của tệp EXE: \`$checksum\`
+          NOTES
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset"
+          else
+            gh release create "$tag" "$asset" --verify-tag --title "Task Manager $tag" --notes-file release-notes.md
+          fi
